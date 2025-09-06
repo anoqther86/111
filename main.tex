@@ -1,0 +1,616 @@
+%%
+%% This is file `./samples/longsample.tex',
+%% generated with the docstrip utility.
+%%
+%% The original source files were:
+%%
+%% apa7.dtx  (with options: `longsample')
+%% ----------------------------------------------------------------------
+%% 
+%% apa7 - A LaTeX class for formatting documents in compliance with the
+%% American Psychological Association's Publication Manual, 7th edition
+%% 
+%% Copyright (C) 2019 by Daniel A. Weiss <daniel.weiss.led at gmail.com>
+%% 
+%% This work may be distributed and/or modified under the
+%% conditions of the LaTeX Project Public License (LPPL), either
+%% version 1.3c of this license or (at your option) any later
+%% version.  The latest version of this license is in the file:
+%% 
+%% http://www.latex-project.org/lppl.txt
+%% 
+%% Users may freely modify these files without permission, as long as the
+%% copyright line and this statement are maintained intact.
+%% 
+%% This work is not endorsed by, affiliated with, or probably even known
+%% by, the American Psychological Association.
+%% 
+%% ----------------------------------------------------------------------
+%% 
+\documentclass[man]{apa7}
+
+\usepackage{lipsum}
+
+\usepackage[american]{babel}
+
+\usepackage{csquotes}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage[style=apa,sortcites=true,sorting=nyt,backend=biber]{biblatex}
+\DeclareLanguageMapping{american}{american-apa}
+\addbibresource{bibliography.bib}
+
+\title{Detecting Hallucinations in Multilingual LLM-Generated Headlines: A Fine-grained Classification Approach}
+\shorttitle{Multilingual Hallucination Detection}
+
+\authorsnames{
+Yue Tu\textsuperscript{1},
+Hanzhe Zhang\textsuperscript{2},
+Tianyu Wang\textsuperscript{3},
+Junke Hou\textsuperscript{4},
+Xiaqing Xu\textsuperscript{5}
+}
+
+\authorsaffiliations{
+\textsuperscript{1}Beijing Normal University-Hong Kong Baptist University, Zhuhai, China. \texttt{s230034051@mail.uic.edu.cn} \\
+\textsuperscript{2}Nanjing Agricultural University, Nanjing, China. \texttt{1419015586@qq.com} \\
+\textsuperscript{3}The Ohio State University, Columbus, USA. \texttt{ssfzwangtianyu@163.com} \\
+\textsuperscript{5}Hubei University of Technology, Wuhan, China. \texttt{xiaqingxu623@gmail.com}
+}
+
+
+\abstract{Hallucination detection is crucial for the reliability of large language models (LLMs), particularly in multilingual and fine-grained settings. Existing benchmarks often suffer from limited language coverage and inconsistent taxonomies, making cross-lingual generalization challenging. In this paper, we study the MFHHD dataset and propose a multilingual framework that integrates natural language inference (NLI) as auxiliary supervision with a hierarchical classification architecture and calibration strategies. Experiments across five languages show that our method achieves consistent improvements in macro-F1 and minority-class detection over strong baselines. These findings further illustrate the necessity for subdivision criteria and provide insights into advancing reliable multilingual hallucination detection.}
+
+\keywords{Hallucination Detection, Multilingual NLP, Fine-grained Classification, Natural Language Inference(NLI), Auxiliary Classifiers}
+
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Hallucination in natural language generation has already become a critical challenge for both research of large language models (LLMs). Despite recent progresses, LLMs often generate text that is either fluent nor factually wrong with the input or real-world knowledge~\parencite{huang2024siren,frontiers2025survey,preprints2025survey}. This phenomenon undermines trustworthiness and reliability, particularly in sensitive applications such as healthcare, news, and education.
+
+Existing benchmarks reveal the problems of hallucination detection issues in domains and languages. For example, fine-grained benchmarks have been developed for news headlines~\parencite{shen2024mfhhd}, fact verification~\parencite{thorne2018fever}, biographies~\parencite{abdaljalil2025halluverse25}, and even medical reasoning~\parencite{pal2023medhalt}. 
+More recently, multilingual datasets such as Poly-FEVER~\parencite{zhang2025polyfever} 
+and joint cross-lingual benchmarks like CCHall~\parencite{zhang2025cchall} attach great importance to cross-lingual hallucination challenges. However, current resources remain limited in two critical respects: (\textit{i}) coverage of low-resource languages is sparse, with a strong bias toward high-resource European languages; and (\textit{ii}) hallucination taxonomies vary widely across datasets, making it difficult to utilize high-quality data in model training.
+
+To tackle these issues, we investigate hallucination detection in a multilingual and fine-grained setting. Specifically, we build upon the Multilingual Fine-Grained News Headline Hallucination Detection (MFHHD) dataset~\parencite{shen2024mfhhd}, while introducing additional training signals from natural language inference (NLI) corpora~\parencite{williams2018broad,nie2019adversarial,liu2022wanli,parrish2021linguist}. Our approach leverages transfer learning to enhance cross-lingual generalization and incorporates calibration strategies to mitigate class imbalance and prediction overconfidence. 
+
+In summary, this work makes the following contributions.  
+First, we investigate multilingual hallucination detection in a fine-grained setting by extending prior benchmarks with additional evaluation and analysis.  
+Second, we integrate natural language inference (NLI) pre-training with hallucination detection, demonstrating that transfer learning can significantly improve cross-lingual generalization, especially for minority categories.  
+Third, we propose a calibrated multi-head architecture with auxiliary binary classifiers, R-Drop regularization, and post-hoc adjustments, which jointly enhance robustness against class imbalance and prediction overconfidence.  
+Finally, we provide comprehensive experiments, including baseline comparisons and ablation studies, which validate the effectiveness of our approach and highlight challenges that remain open for future exploration.
+
+
+\section{Related Work}
+\subsection{Hallucinations in NLG and LLMs: Definitions and Taxonomies}
+Early studies formalize \emph{hallucination} as fluent but factually incorrect or input-inconsistent generation. Recent surveys have clarified the terminology and scope of hallucination research, 
+commonly distinguishing between intrinsic vs.\ extrinsic hallucinations as well as factual vs.\ semantic cases, 
+while also reviewing major detection and mitigation paradigms~\parencite{huang2024siren,frontiers2025survey,preprints2025survey}.  
+Building on this foundation, fine-grained taxonomies have been proposed to further decompose specific error types, 
+thereby motivating the development of span-level or type-level supervision methods~\parencite{mishra2024finegrained}.
+
+
+\subsection{Datasets and Benchmarks for (Multilingual) Hallucination}
+In the domain of news headlines, \textsc{MFHHD} provides the first multilingual fine-grained benchmark 
+(EN/ES/DE/FR/PT; $>11$k pairs) with expert annotations and both coarse- and fine-grained labels~\parencite{shen2024mfhhd}.  
+Beyond the headline setting, recent benchmarks have increasingly emphasized detailed evaluation, 
+such as span-level hallucination measurement in \textsc{HalluMeasure}~\parencite{akbar2024hallumeasure}.  
+At an even broader scale, the SemEval-2025 Mu-SHROOM task extends this direction to 14 languages, 
+focusing on multilingual hallucination span detection and comparing prompting-based and supervised approaches~\parencite{tufa2025mushroom}.
+
+\subsection{Methods for Hallucination Detection}
+Methods include: (i) \textbf{prompt-based} detectors leveraging LLMs with few-shot demonstrations, sometimes language-aware selection; (ii) \textbf{supervised} discriminators fine-tuned on labeled pairs; and (iii) \textbf{uncertainty-based} estimators (e.g., entropy/confidence) that flag confabulations without ground-truth~\parencite{tufa2025mushroom,farquhar2024nature}. 
+Recent work also proposes detection-and-editing pipelines under fine-grained taxonomies~\parencite{mishra2024finegrained}.
+
+\subsection{Multilingual Transfer for Factual Consistency}
+Pre-training and transfer remain central for cross-lingual robustness. \textsc{DeBERTaV3} improves ELECTRA-style pre-training and offers multilingual variants with strong cross-lingual NLU~\parencite{he2021debertav3}. 
+For task transfer, large-scale multilingual NLI corpora (e.g., \textit{multilingual-NLI-26lang-2mil7}) aggregate $\sim$2.7M translated premise–hypothesis pairs across 26–27 languages, enabling NLI-tuned encoders and zero-shot classification~\parencite{laurer2022mnli26}. 
+Widely used checkpoints (e.g., \texttt{mDeBERTa-v3-base-xnli-multilingual-nli-2mil7}) operationalize this recipe for multilingual downstream tasks~\parencite{hf_mdeberta26}.
+
+\section{Methodology}
+\subsection{Annotation}
+\label{sec:annotation}
+
+For clarity, Table~\ref{tab:notations} summarizes the notations used throughout this section.
+
+\begin{table}[h]
+\centering
+\caption{Summary of notations used in methodology.}
+\label{tab:notations}
+\begin{tabular}{ll}
+\toprule
+\textbf{Notation} & \textbf{Description} \\
+\midrule
+$x_p$, $x_h$ & Premise and Hypothesis in NLI formulation \\
+$y$ & Target label (entailment, contradiction, neutral, etc.) \\
+$K$ & Total number of fine-grained classes ($K=5$ in our task) \\
+$\epsilon$ & Label smoothing factor \\
+$\mathcal{L}_{CE}$ & Cross-Entropy loss for main head \\
+$\mathcal{L}_{BCE,c}$ & Binary Cross-Entropy loss for auxiliary class $c$ \\
+$\lambda_{aux}$ & Weight for auxiliary loss contribution \\
+$g_c$ & Learnable gain parameter for auxiliary head $c$ \\
+$\alpha$ & Weight for R-Drop consistency regularization \\
+$\mathcal{L}_{R-Drop}$ & R-Drop regularization loss (KL divergence) \\
+$T$ & Temperature scaling parameter \\
+$\tau$ & Prior adjustment factor \\
+$\pi_c$ & Empirical prior probability of class $c$ \\
+$z_c$ & Logit corresponding to class $c$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{Task Formulation}
+\subsubsection{Definition}
+This paper studies \textbf{multilingual fine-grained hallucination classification}. 
+Given a pair of a news passage $x_p$ and a headline generated by a large language model $x_h$, 
+the objective is to predict a hallucination label $y \in \mathcal{Y}$, where $\mathcal{Y}$ denotes the set of predefined hallucination types. 
+Therefore, the classification function can be defined as:
+\begin{equation}
+f_\theta: (x_p, x_h) \rightarrow y, \quad y \in \mathcal{Y}.
+\end{equation}
+
+This can be regarded as a \textit{multi-class text classification problem} with additional challenges: 
+(i) multilingual coverage, and (ii) label definitions beyond binary or ternary distinctions.
+
+\subsubsection{Label Space}
+The annotation scheme in this study follows the MFHHD dataset, which provides five hallucination types in addition to the factual \textit{match} class. 
+The categories are defined as shown in Table~\ref{tab:label-definitions}.
+
+\begin{table}[h]
+\centering
+\caption{Definitions of hallucination types in MFHHD.}
+\label{tab:label-definitions}
+\begin{tabular}{lp{10cm}}
+\toprule
+\textbf{Label} & \textbf{Description} \\
+\midrule
+match & The headline faithfully reflects the passage without introducing errors or unsupported claims. \\
+incorrect number & The headline contains numerical information (e.g., dates, quantities, statistics) that does not match the passage. \\
+neither support nor contradiction & The headline is semantically related but lacks sufficient evidence from the passage to be clearly supported or contradicted. \\
+off topic & The headline discusses content unrelated to the passage, often shifting to an irrelevant subject. \\
+opinion as fact & The headline presents subjective opinions, speculations, or biased statements as if they were factual content. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{Datasets, Pre-processing}
+\subsubsection{Multilingual NLI}
+This study utilizes the \textit{multilingual-NLI-26lang-2mil7} dataset\footnote{\url{https://huggingface.co/datasets/MoritzLaurer/multilingual-NLI-26lang-2mil7}} for the first stage of training. The dataset contains approximately 2.73 million premise–hypothesis pairs across 27 languages, sourced from five English NLI datasets: MultiNLI~\parencite{williams2018broad}, Fever-NLI~\parencite{thorne2018fever}, Adversarial-NLI (ANLI)~\parencite{nie2019adversarial}, LingNLI~\parencite{parrish2021linguist}, and WANLI~\parencite{liu2022wanli}, and subsequently translated using open-source machine translation models~\parencite{laurer_less_2022}. Each language includes around 105\,000 examples, ensuring a balanced distribution across languages.
+
+\subsubsection{MFHHD}
+For the second training stage, we adopt the \textit{Multilingual Fine-Grained News Headline Hallucination Detection (MFHHD)} dataset~\parencite{shen2024mfhhd}. 
+It includes over 11,000 expert-annotated article–headline pairs across five languages: English, Spanish, German, French, and Portuguese. Each instance consists of a news passage and an LLM-generated headline, annotated with one of the fine-grained hallucination labels. Although the original MFHHD dataset included a broader set of categories, only five key classes (\textit{match}, \textit{incorrect\_number}, \textit{neither\_support\_nor\_contradiction}, \textit{off\_topic}, and \textit{opinion\_as\_fact}) were remained in this study. Table~\ref{tab:mfhhhd_stats} summarizes the dataset statistics used. Additionally, the dataset has significant class imbalance issue, where the “match” class constituting over 85\% of the data.
+
+\begin{table}[h]
+\centering
+\caption{Dataset statistics of the filtered MFHHD used in this study.}
+\label{tab:mfhhhd_stats}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Language} & \textbf{Train Size} & \textbf{Test Size} \\
+\midrule
+English     & 1,800                  & 3,000                 \\
+Spanish     & 1,700                  & 2,800                 \\
+German      & 1,600                  & 2,600                 \\
+French      & 1,600                  & 2,600                 \\
+Portuguese  & 1,769                  & 2,469                 \\ 
+\midrule
+\textbf{Total}   & \textbf{8,469}           & \textbf{11,469}          \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Pre-processing: Tag Deletion, Input Splicing}
+Both datasets used in this study required pre-processing steps to ensure consistency in input format and label space. 
+
+\paragraph{Stage-1 (NLI)} 
+In the multilingual NLI dataset, each instance originally consists of a \textit{premise}, a \textit{hypothesis}, and a three-way label (\textit{entailment}, \textit{contradiction}, \textit{neutral}). 
+To align the task format with the downstream hallucination detection, the premise and hypothesis were concatenated into a single input sequence, while the original three-class annotation was retained as the classification label. 
+Formally, each training example is transformed into:  
+\begin{equation*}
+\text{Input} = \texttt{Premise:} \; x_p \; \texttt{<s> Hypothesis:} \; x_h, \quad 
+y \in \{\texttt{entailment}, \texttt{contradiction}, \texttt{neutral}\}
+\end{equation*}
+
+\paragraph{Stage-2 (MFHHD)} 
+The original MFHHD dataset was released with eight fine-grained hallucination categories, along with a \textit{no\_majority} label for cases where annotators did not reach consensus. 
+In this study, the \textit{no\_majority} class was removed, as well as three sparse categories (\textit{direct\_contradiction}, \textit{miss\_important\_info}, \textit{unsupported\_additional\_info}). 
+After tag deletion, the dataset used in our experiments contains five categories: \textit{match}, \textit{incorrect\_number}, \textit{neither\_support\_nor\_contradiction}, \textit{off\_topic}, and \textit{opinion\_as\_fact}. 
+
+Each instance is then pre-processed into the following format:
+\begin{equation*}
+\text{Input} = \mathtt{Passage:} \; x_p \; \mathtt{<s> Claim:} \; x_h
+\quad y \in \{\text{five fine-grained labels}\}
+\end{equation*}
+This unified input structure allows the model to treat both NLI and hallucination detection as natural language inference tasks under a shared formulation.
+
+\subsubsection{Data Augmentation: Back Translation}
+To alleviate the problem of data scarcity and class imbalance in MFHHD dataset, we adopt back translation for data augmentation. Specifically, for each instance not labeled as \textit{match}, we apply language-specific translation loops to generate paraphrased variants of the input. For non-English samples, the passage--headline pair is translated into English and then back into the original language. For English samples, we adopt an English $\rightarrow$ Italian $\rightarrow$ English pipeline. This procedure preserves the original semantics while introducing surface-level variations, thereby enriching the training set with more diverse yet label-consistent examples.
+
+Given an input pair $(x_p, x_h)$ with label $y$, the augmented sample is defined as:
+\begin{equation}
+(x_p', x_h', y) = \text{BT}(x_p, x_h, y)
+\end{equation}
+where $\text{BT}(\cdot)$ denotes the back translation function via intermediate languages. The original label $y$ is retained. 
+
+After augmentation, minority classes such as \textit{incorrect\_number} and \textit{neither\_support\_nor\_contradiction} are increased by over 600 samples, while classes like \textit{off\_topic} and \textit{opinion\_as\_fact} are expanded by more than 1,000 samples. This effectively mitigates the severe imbalance problem of the dataset and improves the robustness of the following classifier.
+
+\subsection{Model Structure}
+\label{sec:model_structure}
+The overall model structure is illustrated in Figure~\ref{fig:model_architecture}. 
+Our architecture consists of four main components: the encoder, a shared representation module, the main classification head, and multiple auxiliary binary heads. 
+To enhance feature quality, we further adopt a hybrid pooling mechanism and logit fusion strategy.
+
+\begin{figure}[htbp]
+    \centering    \includegraphics[width=0.85\linewidth,height=0.8\textheight,keepaspectratio]{model_architecture.png}
+    \caption{Overall model architecture, including the encoder, shared representation, main classification head, auxiliary binary heads, and the fusion module.}
+    \label{fig:model_architecture}
+\end{figure}
+
+\subsubsection{Encoder and Shared Representation}
+We employ the multilingual \texttt{mDeBERTa-v3-base} encoder, which has been pre-trained on large-scale NLI corpora. 
+The encoder outputs contextual token embeddings, which are further transformed by a shared projection module consisting of dropout, linear transformation, GELU activation, and layer normalization. 
+This module generates a unified feature representation for downstream classification.
+
+\subsubsection{Main Classification Head}
+The main head is implemented as a multi-class classifier using a feed-forward network followed by a softmax layer. 
+It predicts among the $K=5$ hallucination-related categories, trained with weighted cross-entropy loss and label smoothing to alleviate class imbalance.
+
+\subsubsection{Auxiliary Binary Heads}
+To improve the detection of minority hallucination types, we introduce auxiliary binary classification heads, each specialized for one minority class (e.g., \textit{incorrect\_number}, \textit{neither\_support\_nor\_contradiction}). 
+Each head is optimized with a binary cross-entropy (BCE) loss and dynamically re-weighted by a learnable gain parameter. 
+These auxiliary predictions are integrated into the final logits to provide additional supervision for under-represented classes.
+
+\subsubsection{Pooling and Feature Fusion}
+We adopt a hybrid pooling strategy, combining 80\% masked mean pooling and 20\% CLS-token pooling to stabilize feature learning. 
+The fused features are then passed to both the main and auxiliary heads. 
+The final logits are computed as a weighted sum of the main head outputs and the auxiliary corrections, forming the input to subsequent training and inference modules.
+
+\subsection{Loss Function and Training Strategy}
+\label{sec:loss_training}
+
+Our training objective integrates multiple loss functions and regularization techniques to ensure robust learning across both majority and minority classes. 
+
+\subsubsection*{Cross-Entropy with Label Smoothing}
+For the main classification head, we adopt weighted cross-entropy loss with label smoothing to alleviate overconfidence and class imbalance:
+\begin{equation*}
+\mathcal{L}_{CE} = - \sum_{c=1}^{K} y_{c}^{smooth} \log p_{c}, 
+\quad y_{c}^{smooth} = (1-\epsilon)\,y_{c} + \frac{\epsilon}{K}
+\end{equation*}
+where $K=5$, $\epsilon$ is the smoothing factor, and class weights are incorporated according to label frequency.
+
+\subsubsection*{Auxiliary Binary Losses}
+Each auxiliary head $c \in S$ is trained with a binary cross-entropy (BCE) loss:
+\begin{equation*}
+\mathcal{L}_{BCE,c} = - \big( y_{c}\log \hat{y}_{c} + (1-y_{c})\log (1-\hat{y}_{c}) \big)
+\end{equation*}
+where $\hat{y}_{c}=\sigma(\tilde{z}_{c})$. These auxiliary losses are scaled by a learnable gain parameter $g_{c}$, ensuring adaptive emphasis on minority classes.
+
+\subsubsection*{Regularized Dropout (R-Drop)}
+To enhance generalization, we employ R-Drop~\parencite{liang2021rdrop}, which enforces consistency between two stochastic forward passes:
+\begin{equation*}
+\mathcal{L}_{R-Drop} = \frac{1}{2}\Big( D_{KL}(p_{1}\|p_{2}) + D_{KL}(p_{2}\|p_{1}) \Big)
+\end{equation*}
+
+\subsubsection*{Final Loss Function}
+The overall training loss is defined as:
+\begin{equation*}
+\mathcal{L} = \mathcal{L}_{CE} + \lambda_{aux} \cdot \frac{1}{|S|}\sum_{c\in S} \mathcal{L}_{BCE,c} + \alpha \cdot \mathcal{L}_{R-Drop}
+\end{equation*}
+where $\lambda_{aux}$ controls the contribution of auxiliary heads and $\alpha$ balances R-Drop regularization.  
+We adopt gradient clipping, early stopping, and cosine learning rate scheduling to further stabilize optimization.
+
+% -------------------------------------------
+
+\subsection{Inference and Post-processing}
+\label{sec:inference}
+
+During inference, we rely on the fused logits from both the main and auxiliary heads. To address calibration issues and class imbalance, we apply two post-processing techniques.
+
+\subsubsection*{Temperature Scaling}
+Temperature scaling smooths the softmax distribution:
+\begin{equation*}
+p_{c} = \frac{\exp(z_{c}/T)}{\sum_{j}\exp(z_{j}/T)}
+\end{equation*}
+where $T>1$ reduces overconfidence and $T<1$ sharpens predictions.
+
+\subsubsection*{Prior Adjustment}
+To mitigate class imbalance, we adjust logits using prior class frequencies:
+\begin{equation*}
+z_{c}^{calibrated} = \frac{z_{c}}{T} - \tau \cdot \log(\pi_{c})
+\end{equation*}
+where $\pi_{c}$ is the empirical class prior and $\tau$ is a scaling hyperparameter.  
+This adjustment compensates minority classes by reducing the dominance of high-frequency classes.
+
+\subsubsection*{Final Prediction}
+The calibrated logits are passed through softmax to obtain the final predictions:
+\begin{equation*}
+\hat{y} = \arg\max_{c}\; \text{Softmax}(z^{calibrated})
+\end{equation*}
+
+\subsubsection*{Illustrative Example}
+Table~\ref{tab:postprocessing_example} demonstrates how post-processing improves prediction on a minority class. The raw model is overconfident in predicting \textit{match} (90\%), while the true label is \textit{incorrect\_number}. After applying temperature scaling (TS) and prior adjustment (PA), the probability of the minority class increases substantially, making the prediction more reliable.
+
+\begin{table}[t]
+\centering
+\caption{Illustration of post-processing calibration on one sample. The true label is \textit{incorrect\_number}.}
+\label{tab:postprocessing_example}
+\begin{tabular}{lccc}
+\toprule
+Class & Raw Softmax & +TS & +TS+PA \\
+\midrule
+match & \textbf{0.90} & 0.82 & 0.52 \\
+incorrect\_number & 0.03 & 0.06 & \textbf{0.45} \\
+others & 0.07 & 0.12 & 0.03 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\section{Experiments}
+\subsection{Experiment Setup}
+\subsubsection{Data Splitting}
+Our experiments involve two datasets: the \textit{multilingual-NLI-26lang-2mil7} corpus for stage-1 pretraining, and the MFHHD dataset for stage-2 fine-tuning. 
+
+\paragraph{NLI Corpus} 
+The \textit{multilingual-NLI-26lang-2mil7} dataset~\parencite{laurer_less_2022} contains approximately 2.73M premise–hypothesis pairs across 27 languages, with each language comprising around 105k samples. 
+The corpus was constructed by collecting English NLI datasets (MultiNLI, FEVER-NLI, ANLI, LingNLI, and WANLI) and translating them into multiple languages using open-source MT systems. 
+We rely on the official train/validation/test split provided with the dataset.
+
+\paragraph{MFHHD Corpus}
+The fine-grained Multilingual News Headline Hallucination Detection (MFHHD) dataset originally provides 8,469 training examples and 3,000 testing examples. 
+After removing unsupported categories and rebalancing the data, we obtain a total of 10,470 labeled instances across five languages (\textit{en}, \textit{es}, \textit{fr}, \textit{de}, \textit{pt}). 
+The dataset is stratified-split into 8,802 training, 834 validation, and 834 testing samples. 
+The per-language distribution is shown in Table~\ref{tab:mf_data_split}.
+
+\begin{table}[t]
+\centering
+\caption{Data splitting statistics for MFHHD after preprocessing.}
+\label{tab:mf_data_split}
+\begin{tabular}{lccc}
+\toprule
+Language & Train & Validation & Test \\
+\midrule
+English (en) & 2762 & 331 & 328 \\
+Portuguese (pt) & 1889 & 154 & 151 \\
+Spanish (es) & 1496 & 121 & 104 \\
+French (fr) & 1458 & 111 & 144 \\
+German (de) & 1197 & 117 & 107 \\
+\midrule
+\textbf{Total} & 8802 & 834 & 834 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Parameters Setting}
+\label{sec:params}
+The model was trained using the HuggingFace \texttt{Trainer} framework with carefully selected hyperparameters.  
+Training was initially configured for 50 epochs, but early stopping with a patience of 5 epochs halted training at epoch 30, preventing overfitting.  
+We adopted mixed precision training, using \texttt{bf16} on supported hardware and falling back to \texttt{fp16} otherwise.  
+Optimization employed the AdamW optimizer with a cosine learning rate schedule and warmup.  
+Key hyperparameters are summarized in Table~\ref{tab:hyperparams}.
+
+\begin{table}[h]
+\centering
+\caption{Hyperparameter configuration for model training.}
+\label{tab:hyperparams}
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\ \midrule
+Training epochs (max) & 50 (stopped at 30 via early stopping) \\
+Batch size & 8 (train and evaluation) \\
+Learning rate & $1\times 10^{-5}$ \\
+Optimizer & AdamW \\
+Scheduler & Cosine with warmup ratio = 0.1 \\
+Weight decay & 0.01 \\
+Gradient clipping & 1.0 (max grad norm) \\
+Precision & bf16 (if supported), else fp16 \\
+Evaluation metric & Minority-class F1 \\
+Early stopping patience & 5 epochs \\
+GPU & NVIDIA Tesla P100 (8h 3m runtime) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Hardware Environment}
+\label{sec:hardware}
+All experiments were conducted on a single NVIDIA Tesla P100 GPU with 16\,GB memory, provided by the Kaggle platform\footnote{\url{https://www.kaggle.com/}}.  
+The training of our final model (30 epochs with early stopping) required approximately 8 hours and 3 minutes of wall-clock time.  
+The environment was based on Python 3.11 with PyTorch 2.2, Transformers 4.41, and Datasets 2.19.  
+Mixed precision training was enabled (\texttt{bf16} when supported, otherwise \texttt{fp16}), which improved both memory efficiency and training speed.
+
+\subsection{Baselines}
+\label{sec:baselines}
+To validate the effectiveness of our proposed framework, we compare it against four multilingual pre-trained transformer baselines: (i) \textbf{mBERT+NLI}, (ii) \textbf{XLM-RoBERTa+NLI}, (iii) \textbf{mDeBERTa-v3-base}, and (iv) \textbf{mDeBERTa-v3-base+NLI}.  
+All models were trained on the same dataset splits with identical hyperparameters, differing only in their backbone encoder, ensuring a fair comparison.  
+
+Table~\ref{tab:baseline_results} summarizes the performance across three key metrics: accuracy, macro-F1, and weighted-F1.  
+Our method consistently outperforms all baselines, achieving the highest scores across all metrics.  
+In particular, compared to mDeBERTa-v3-base+NLI, the proposed method improves macro-F1 from 0.51 to \textbf{\underline{0.83}}, demonstrating the effectiveness of corresponding strategies.
+
+\begin{table}[t]
+\centering
+\caption{Performance comparison between baseline models and our proposed method. The best results are highlighted with \textbf{\underline{bold+underline}}.}
+\label{tab:baseline_results}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Macro-F1} & \textbf{Weighted-F1} \\
+\midrule
+mBERT + NLI & 0.93 & 0.79 & 0.93 \\
+XLM-RoBERTa + NLI & 0.92 & 0.76 & 0.93 \\
+mDeBERTa-v3-base & 0.87 & 0.19 & 0.81 \\
+mDeBERTa-v3-base + NLI & 0.88 & 0.51 & 0.88 \\
+\midrule
+\textbf{Ours} & \textbf{\underline{0.95}} & \textbf{\underline{0.83}} & \textbf{\underline{0.95}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluation Metrics}
+\label{sec:metrics}
+To comprehensively evaluate performance across both majority and minority classes, we adopt multiple classification metrics.
+
+\subsubsection*{Accuracy}
+Overall accuracy is defined as the proportion of correctly predicted samples:
+\begin{equation*}
+\text{Accuracy} = \frac{1}{N}\sum_{i=1}^{N}\mathbf{1}\{y_{i} = \hat{y}_{i}\},
+\end{equation*}
+where $N$ is the total number of samples, $y_{i}$ is the ground-truth label, and $\hat{y}_{i}$ is the prediction.
+
+\subsubsection*{Precision, Recall, and F1-score}
+For each class $c$, we compute precision, recall, and F1 as:
+\begin{equation*}
+\text{Precision}_{c} = \frac{TP_{c}}{TP_{c}+FP_{c}}, \quad
+\text{Recall}_{c} = \frac{TP_{c}}{TP_{c}+FN_{c}}, \quad
+F1_{c} = \frac{2\cdot \text{Precision}_{c}\cdot \text{Recall}_{c}}{\text{Precision}_{c}+\text{Recall}_{c}}.
+\end{equation*}
+
+\subsubsection*{Macro and Weighted Averages}
+To summarize performance across $K$ classes, we adopt:
+\begin{equation*}
+\text{Macro-F1} = \frac{1}{K}\sum_{c=1}^{K} F1_{c}, \quad
+\text{Weighted-F1} = \sum_{c=1}^{K} \frac{n_{c}}{N} \cdot F1_{c},
+\end{equation*}
+where $n_{c}$ is the number of samples in class $c$.
+
+\subsubsection*{Minority-Class F1}
+Since hallucination categories are highly imbalanced, we additionally report the average F1 over the minority classes $S$:
+\begin{equation*}
+\text{Minority-F1} = \frac{1}{|S|}\sum_{c \in S} F1_{c},
+\end{equation*}
+which reflects the model’s ability to capture rare but important hallucination types.
+
+\subsection{Results, Analysis}
+
+The experimental results are analyzed at both overall and per-class levels.
+
+\subsubsection*{Overall Performance}
+As summarized in Table~\ref{tab:baseline_results}, our method achieves the best results across all major metrics, including Accuracy, Macro F1, and Weighted F1. 
+This indicates that the proposed model not only performs well on the dominant \textit{match} class but also achieves balanced improvements across minority classes.
+
+\subsubsection*{Per-class Analysis}
+To further investigate class-specific behaviors, we compare per-class F1-scores across different baselines and our method. 
+As shown in Figure~\ref{fig:bar_f1} and Figure~\ref{fig:heatmap_f1}, our method consistently improves minority classes such as \textit{incorrect\_number} and \textit{opinion\_as\_fact}, while maintaining strong performance on the majority class \textit{match}. 
+The heatmap also reveals that competing baselines, particularly \textit{mDeBERTa-v3-base}, fail to capture fine-grained hallucination types, leading to near-zero F1 in some classes.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.95\linewidth]{per_class_f1_bar.png}
+    \caption{Per-class F1-score comparison across baselines and our method.}
+    \label{fig:bar_f1}
+\end{figure}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.95\linewidth]{per_class_f1_heatmap.png}
+    \caption{Heatmap of per-class F1-scores across baselines and our method.}
+    \label{fig:heatmap_f1}
+\end{figure}
+
+
+\subsection{Ablation Studies}
+\label{sec:ablation}
+
+To further investigate the contributions of each component in our framework, we conducted extensive ablation experiments. Table~\ref{tab:ablation} reports the results under different configurations. Metrics with $\uparrow$ indicate that higher values are better.  
+
+\begin{table}[h]
+\centering
+\caption{Ablation study results on the MFHHD test set. The full model integrates all components (NLI pre-training, auxiliary heads, data augmentation, and regularization).}
+\label{tab:ablation}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model Variant} & \textbf{Accuracy $\uparrow$} & \textbf{Macro F1 $\uparrow$} & \textbf{Weighted F1 $\uparrow$} \\
+\midrule
+Full Model (Ours)              & \textbf{0.95} & \textbf{0.83} & \textbf{0.95} \\
+\midrule
+CE-only (Main Head)            & 0.94 & 0.82 & 0.95 \\
+$\lambda_{aux}=0.3$            & 0.94 & 0.81 & 0.94 \\
+$\lambda_{aux}=0.5$            & 0.91 & 0.77 & 0.92 \\
+lr = $5\times10^{-6}$          & 0.93 & 0.79 & 0.93 \\
+lr = $2\times10^{-5}$          & 0.93 & 0.78 & 0.93 \\
+w/o NLI pre-training           & 0.92 & 0.78 & 0.93 \\
+w/o Auxiliary Heads            & 0.93 & 0.79 & 0.93 \\
+w/o Data Augmentation          & 0.85 & 0.47 & 0.85 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+From Table~\ref{tab:ablation}, we observe several key findings:  
+(1) Removing auxiliary heads or lowering $\lambda_{aux}$ moderately reduces performance, suggesting their importance in capturing minority classes;  
+(2) Pre-training with NLI provides consistent gains, confirming its effectiveness in enhancing cross-lingual transfer;  
+(3) Data augmentation is critical: removing it causes a drastic drop in macro F1 from 0.83 to 0.47;  
+(4) The choice of learning rate has a moderate but non-negligible impact, where extremely low or high values degrade balance across classes.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+In this work, we proposed a multilingual hallucination detection framework that integrates NLI pre-training, auxiliary binary heads, and tailored post-processing. Extensive experiments on the MFHHD dataset demonstrate that our method consistently outperforms strong multilingual baselines, especially on minority categories.  
+
+Nevertheless, several limitations remain.  
+\textbf{(1) Label Reduction:} Certain categories such as ``miss\_important\_info'', ``unsupported\_additional\_info'', and ``direct\_contradiction'' were excluded due to low recognition accuracy, limiting the coverage of hallucination types.  
+\textbf{(2) Limited Model Scale:} Constrained by GPU resources and training time constraints, we did not evaluate larger multilingual models (e.g., mT5, RemBERT) or systematically explore the impact of LoRA fine-tuning.  
+\textbf{(3) Dataset Size:} The MFHHD dataset itself is relatively small, particularly for minority classes, making generalization a potential concern.  
+
+For future work, We may start from the following three aspects.  
+\textbf{(1) Expanding Language Coverage:} Incorporating more low-resource languages to further test cross-lingual robustness.  
+\textbf{(2) Complex Scenarios:} Extending hallucination detection to more challenging tasks such as domain-specific texts or multi-turn dialogues.  
+\textbf{(3) Interpretability:} Beyond classification, investigating the underlying causes of hallucinations to provide transparent insights for downstream applications.  
+
+Overall, we hope this work serves as a step toward more reliable multilingual hallucination detection.
+
+\section*{Acknowledgments}
+We would like to express our sincere gratitude to Professor Philipp Koehn for his insightful guidance, which has been invaluable to the methodological development of this work. 
+We are also thankful for the support of the teaching team, including Teaching Assistant Jialong Guo and Ms. Haixia Xu, whose assistance and encouragement helped us overcome challenges throughout the project.
+
+
+
+\printbibliography
+
+% \appendix
+\end{document}
+
+%% 
+%% Copyright (C) 2019 by Daniel A. Weiss <daniel.weiss.led at gmail.com>
+%% 
+%% This work may be distributed and/or modified under the
+%% conditions of the LaTeX Project Public License (LPPL), either
+%% version 1.3c of this license or (at your option) any later
+%% version.  The latest version of this license is in the file:
+%% 
+%% http://www.latex-project.org/lppl.txt
+%% 
+%% Users may freely modify these files without permission, as long as the
+%% copyright line and this statement are maintained intact.
+%% 
+%% This work is not endorsed by, affiliated with, or probably even known
+%% by, the American Psychological Association.
+%% 
+%% This work is "maintained" (as per LPPL maintenance status) by
+%% Daniel A. Weiss.
+%% 
+%% This work consists of the file  apa7.dtx
+%% and the derived files           apa7.ins,
+%%                                 apa7.cls,
+%%                                 apa7.pdf,
+%%                                 README,
+%%                                 APA7american.txt,
+%%                                 APA7british.txt,
+%%                                 APA7dutch.txt,
+%%                                 APA7english.txt,
+%%                                 APA7german.txt,
+%%                                 APA7ngerman.txt,
+%%                                 APA7greek.txt,
+%%                                 APA7czech.txt,
+%%                                 APA7turkish.txt,
+%%                                 APA7endfloat.cfg,
+%%                                 Figure1.pdf,
+%%                                 shortsample.tex,
+%%                                 longsample.tex, and
+%%                                 bibliography.bib.
+%% 
+%%
+%% End of file `./samples/longsample.tex'.
